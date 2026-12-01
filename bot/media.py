@@ -20,7 +20,9 @@ def _openverse(q: str, used: set) -> tuple[str, str] | None:
         headers=UA,
         timeout=25,
     )
-    for it in r.json().get("results", []):
+    res = r.json().get("results", []) if r.status_code == 200 else []
+    log(f"Openverse «{q}»: {r.status_code}, найдено {len(res)}")
+    for it in res:
         if it.get("id") in used or not it.get("url"):
             continue
         used.add(it["id"])
@@ -28,7 +30,8 @@ def _openverse(q: str, used: set) -> tuple[str, str] | None:
         if it.get("license") in ("cc0", "pdm"):
             lic = "CC0"
         who = (it.get("creator") or "").strip()[:30]
-        return it["url"], f"Фото: {who} / {lic}" if who else f"Фото: {lic}"
+        credit = f"Фото: {who} / {lic}" if who else f"Фото: {lic}"
+        return (it["url"], it.get("thumbnail") or ""), credit
     return None
 
 
@@ -43,7 +46,10 @@ def fetch_images(scenes: list[dict]) -> None:
         if not key:
             try:
                 got = _openverse(q, used)
-                path = download_photo(got[0], f"stock{i}") if got else None
+                path = None
+                if got:
+                    url, thumb = got[0]
+                    path = download_photo(url, f"stock{i}") or (download_photo(thumb, f"stock{i}") if thumb else None)
                 if path:
                     sc.update(bgPhoto=path, bgPhotoPos="50% 50%", credit=got[1])
                     if sc["type"] == "photo":
@@ -123,7 +129,7 @@ def download_photo(url: str, name: str = "news") -> str | None:
         return None
     try:
         r = requests.get(url, timeout=30, headers=UA if "wiki" in url else {"User-Agent": "Mozilla/5.0"})
-        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image") or len(r.content) < 15000:
+        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image") or len(r.content) < 8000:
             log("фото не подошло:", url, r.status_code, len(r.content))
             return None
         RUN_PUBLIC.mkdir(parents=True, exist_ok=True)
