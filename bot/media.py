@@ -14,8 +14,7 @@ def fetch_images(scenes: list[dict]) -> None:
     key = env("PEXELS_API_KEY")
     for i, sc in enumerate(scenes):
         q = sc.pop("imageQuery", None)
-        sc.pop("image", None)
-        if not (key and q):
+        if sc.get("image") or not (key and q):
             continue
         try:
             r = requests.get(
@@ -33,6 +32,25 @@ def fetch_images(scenes: list[dict]) -> None:
             sc["image"] = f"run/{name}"
         except Exception as e:  # noqa: BLE001
             log("картинка не загрузилась:", q, e)
+
+
+def download_photo(url: str) -> str | None:
+    """Скачивает фото новости в public/run/news.jpg (с проверкой, что это картинка нормального размера)."""
+    if not url:
+        return None
+    try:
+        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image") or len(r.content) < 15000:
+            log("фото не подошло:", url, r.status_code, len(r.content))
+            return None
+        RUN_PUBLIC.mkdir(parents=True, exist_ok=True)
+        ext = "png" if "png" in r.headers["content-type"] else "webp" if "webp" in r.headers["content-type"] else "jpg"
+        (RUN_PUBLIC / f"news.{ext}").write_bytes(r.content)
+        log("фото новости:", url)
+        return f"run/news.{ext}"
+    except requests.RequestException as e:
+        log("фото не скачалось:", e)
+        return None
 
 
 def _npx(args: list[str]) -> None:

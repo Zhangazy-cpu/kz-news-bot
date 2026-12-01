@@ -58,7 +58,7 @@ export const NewsReel: React.FC<ReelProps> = (props) => {
       {props.audio ? <Audio src={staticFile(props.audio)} /> : null}
       {props.scenes.map((s, i) => {
         const dur = Math.max(1, Math.round(s.duration * FPS));
-        const bg = s.bg ?? AUTO_BG[i % AUTO_BG.length];
+        const bg = s.imageFull ? 'dark' : s.bg ?? AUTO_BG[i % AUTO_BG.length];
         const scene = {...s, bg};
         const seq = (
           <Sequence key={i} from={from} durationInFrames={dur}>

@@ -12,7 +12,7 @@ posting:
   min_gap_hours: 3              # минимальный перерыв между роликами, часов
   queue_size: 3                 # сколько готовых роликов держать про запас
   max_queue_age_hours: 20       # ролик старше — новость устарела, выбрасываем
-  max_video_seconds: 75         # Instagram через API принимает Reels до 90 сек
+  max_video_seconds: 40         # Instagram через API принимает Reels до 90 сек
   hashtags: ["#жаңалықтар", "#қазақстан", "#qazaqstan", "#news", "#kz"]
 
 news:
@@ -26,11 +26,20 @@ news:
     - {name: "Baq.kz",       url: "https://baq.kz/rss",                    site: "https://baq.kz/"}
     - {name: "Egemen",       url: "https://egemen.kz/rss",                 site: "https://egemen.kz/"}
     - {name: "24.kz",        url: "https://24.kz/kz/?format=feed&type=rss", site: "https://24.kz/kz/"}
+    - {name: "Ақорда",       url: "https://www.akorda.kz/kz/rss",          site: "https://www.akorda.kz/kz"}
+    - {name: "Үкімет",       url: "https://primeminister.kz/kz/rss",       site: "https://primeminister.kz/kz"}
     - {name: "Informburo",   url: "https://informburo.kz/rss",             site: "https://informburo.kz/"}
     - {name: "Zakon.kz",     url: "https://www.zakon.kz/rss/",             site: "https://www.zakon.kz/"}
     - {name: "Time.kz",      url: "https://time.kz/rss",                   site: "https://time.kz/"}
   # Запасной вариант — Google Новости по Казахстану (только заголовок + анонс)
   google_news_fallback: true
+
+photos:
+  # Фото из новостей берём ТОЛЬКО с этих сайтов: они разрешают использовать материалы
+  # со ссылкой на источник. С других сайтов фото не берём — за чужие фото Instagram
+  # может удалить ролик или заблокировать аккаунт по жалобе правообладателя.
+  allowed_sites: ["24.kz", "akorda.kz", "gov.kz", "primeminister.kz", "parlam.kz"]
+  only_with_photo: true         # публиковать только новости, к которым есть разрешённое фото
 
 safety:
   # Новости с этими словами бот пропускает (криминал с жертвами, трагедии, слухи).

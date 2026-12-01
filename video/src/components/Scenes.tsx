@@ -155,7 +155,34 @@ const ImageCard: React.FC<{scene: Scene; light: boolean}> = ({scene, light}) => 
   );
 };
 
+const FullPhotoHook: React.FC<{scene: Scene}> = ({scene}) => {
+  const f = useCurrentFrame();
+  const {durationInFrames} = useVideoConfig();
+  const zoom = interpolate(f, [0, Math.max(durationInFrames, 90)], [1.0, 1.12]);
+  return (
+    <>
+      <div style={{position: 'absolute', inset: 0, overflow: 'hidden'}}>
+        <Img src={staticFile(scene.image!)} style={{width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${zoom})`}} />
+      </div>
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'linear-gradient(180deg, rgba(12,10,20,0.55) 0%, rgba(12,10,20,0.05) 28%, rgba(12,10,20,0.3) 45%, rgba(12,10,20,0.9) 62%, rgba(12,10,20,0.97) 100%)',
+        }}
+      />
+      {scene.credit ? (
+        <div style={{position: 'absolute', top: 128, right: 90, fontFamily: BODY_FONT, fontWeight: 700, fontSize: 24, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '6px 14px', borderRadius: 12}}>
+          {scene.credit}
+        </div>
+      ) : null}
+      <Title scene={{...scene, bg: 'dark'}} size={88} top={scene.pill ? 1010 : 1060} />
+    </>
+  );
+};
+
 const Hook: React.FC<{scene: Scene}> = ({scene}) => {
+  if (scene.image && scene.imageFull) return <FullPhotoHook scene={scene} />;
   const light = isLightBg(scene.bg ?? 'dark');
   return (
     <>

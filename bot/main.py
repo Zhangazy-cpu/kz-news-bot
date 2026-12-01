@@ -16,6 +16,7 @@ from pathlib import Path
 from . import OUT, ROOT, RUN_PUBLIC, SITE, env, load_config, log
 from . import instagram, llm, media, news, prompts, queue, state, tts
 
+FORMAT_VERSION = 2  # при смене формата роликов старые из очереди выбрасываются
 TYPES = {"hook", "number", "list", "timeline", "flow", "statement", "photo", "compare", "outro"}
 MONTHS = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"]
 
@@ -118,7 +119,9 @@ def build_caption(script: dict, item: dict, cfg: dict) -> str:
         if t.lower() not in [x.lower() for x in tags]:
             tags.append(t)
     cap = (script.get("caption") or script.get("headline", "")).strip()
-    cap += f"\n\nДереккөз: {item['source']}"
+    cap += f"\n\nДереккөз: {item['source']} — {item['link']}"
+    if item.get("photo_ok"):
+        cap += f"\nФото: {news._domain(item['link'])}"
     cap += "\n🎙 Дауыс жасанды интеллект көмегімен жасалған."
     cap += "\n\n" + " ".join(tags[:12])
     return cap[:2150]
@@ -126,7 +129,6 @@ def build_caption(script: dict, item: dict, cfg: dict) -> str:
 
 def produce(scenes: list[dict], cfg: dict, source: str, allow_silent=False) -> tuple[Path, Path, dict]:
     acc = cfg["account"]
-    media.reset_run_dir()
     media.fetch_images(scenes)
     voice = tts.synthesize(scenes, acc["voice"], acc.get("rate", "+0%"), RUN_PUBLIC, allow_silent=allow_silent)
     n = len(scenes)
@@ -191,7 +193,14 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
     today = kz_date(datetime.now(timezone(timedelta(hours=5))))
     tried = set()
     item, script, chosen = None, {}, False
-    for _ in range(3):  # до трёх попыток найти пригодную новость
+    need_photo = cfg.get("photos", {}).get("only_with_photo", False)
+    if need_photo:
+        cands = [c for c in cands if c.get("photo_ok")]
+        if not cands:
+            log("нет свежих новостей с разрешёнными фото — пропускаю")
+            gh_output(has_reel="false")
+            return None
+    for _ in range(4):  # до четырёх попыток найти пригодную новость
         pool = [c for c in cands if c["id"] not in tried]
         if not pool:
             break
@@ -205,6 +214,9 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
             continue
         log(f"выбрана: [{item['source']}] {item['title']} — {pick.get('reason', '')}")
         text = news.article_text(item)
+        if need_photo and not item.get("image"):
+            log("у новости нет фото — беру другую")
+            continue
         script = llm.ask_json(prompts.WRITE_SYSTEM, prompts.write_user(item, text, today))
         checked = llm.ask_json(prompts.VERIFY_SYSTEM, prompts.verify_user(text, script))
         if checked.get("publishable") is False:
@@ -221,6 +233,20 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
         return None
 
     scenes = sanitize(script)
+    media.reset_run_dir()
+    photo = media.download_photo(item.get("image", "")) if item.get("photo_ok") else None
+    if photo:
+        scenes[0]["image"] = photo
+        scenes[0]["imageFull"] = True
+        scenes[0]["credit"] = f"Фото: {news._domain(item['link'])}"
+        for sc in scenes[1:-1]:  # фото ещё в одной сцене-карточке, если сценарий её предусмотрел
+            if sc["type"] == "photo":
+                sc["image"] = photo
+                break
+    elif need_photo:
+        log("фото не скачалось — пропускаю")
+        gh_output(has_reel="false")
+        return None
     mp4, cover, props = produce(scenes, cfg, item["source"])
     slug = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
     shutil.copy(mp4, SITE / f"{slug}.mp4")
@@ -230,6 +256,7 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
         "slug": slug,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "handle": cfg["account"]["handle"],
+        "v": FORMAT_VERSION,
         "headline": script.get("headline", item["title"]),
         "caption": build_caption(script, item, cfg),
         "source": item["source"],
@@ -250,7 +277,7 @@ def cmd_need() -> None:
     max_age = cfg["posting"].get("max_queue_age_hours", 20)
     fresh = []
     for m in queue.items():
-        if queue.age_hours(m) > max_age or m.get("handle") != cfg["account"]["handle"]:
+        if queue.age_hours(m) > max_age or m.get("handle") != cfg["account"]["handle"] or m.get("v") != FORMAT_VERSION:
             log(f"устарел, удаляю: {m['slug']} — {m.get('headline')}")
             queue.remove(m["slug"])
         else:
@@ -282,7 +309,7 @@ def cmd_pick() -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.rmtree(SITE, ignore_errors=True)
     for m in queue.items():
-        if queue.age_hours(m) > max_age or m.get("handle") != cfg["account"]["handle"]:
+        if queue.age_hours(m) > max_age or m.get("handle") != cfg["account"]["handle"] or m.get("v") != FORMAT_VERSION:
             queue.remove(m["slug"])
             continue
         queue.download(m["slug"], SITE)
@@ -316,6 +343,7 @@ def cmd_demo() -> None:
     cfg = load_config()
     script = json.loads((ROOT / "bot" / "demo_script.json").read_text(encoding="utf-8"))
     OUT.mkdir(exist_ok=True)
+    media.reset_run_dir()
     scenes = sanitize(script)
     mp4, cover, props = produce(scenes, cfg, script.get("source", ""), allow_silent=True)
     log("демо:", mp4, f"{sum(s['duration'] for s in props['scenes']):.1f} с")

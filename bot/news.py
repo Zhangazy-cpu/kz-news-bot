@@ -48,6 +48,30 @@ def _discover_feed(site: str) -> str | None:
     return urljoin(site, html.unescape(href.group(1))) if href else None
 
 
+def _domain(url: str) -> str:
+    from urllib.parse import urlparse
+
+    return urlparse(url or "").netloc.lower().removeprefix("www.")
+
+
+def photo_allowed(url: str, cfg: dict) -> bool:
+    """Фото можно использовать только с сайтов, которые разрешают это со ссылкой на источник."""
+    d = _domain(url)
+    return any(d == a or d.endswith("." + a) for a in cfg.get("photos", {}).get("allowed_sites", []))
+
+
+def _entry_image(e) -> str:
+    for key in ("media_content", "media_thumbnail"):
+        for m in e.get(key, []) or []:
+            if m.get("url"):
+                return m["url"]
+    for l in e.get("links", []) or []:
+        if l.get("rel") == "enclosure" and str(l.get("type", "")).startswith("image"):
+            return l.get("href", "")
+    m = re.search(r'<img[^>]+src="([^"]+)"', e.get("summary", "") or "")
+    return html.unescape(m.group(1)) if m else ""
+
+
 def _parse(content: bytes, source: str, max_age_h: float) -> list[dict]:
     feed = feedparser.parse(content)
     now = time.time()
@@ -65,6 +89,7 @@ def _parse(content: bytes, source: str, max_age_h: float) -> list[dict]:
                 "title": title,
                 "summary": _clean(e.get("summary", ""))[:600],
                 "link": e.get("link", ""),
+                "image": _entry_image(e),
                 "source": source,
                 "age_h": round(max(age_h, 0), 1),
             }
@@ -116,8 +141,10 @@ def fetch_candidates(cfg: dict, posted: list[dict]) -> list[dict]:
         if any(similar(it["title"], r["title"]) for r in result):
             continue
         result.append(it)
-    log(f"кандидатов после фильтров: {len(result)}")
-    result.sort(key=lambda x: x["age_h"])  # сначала самые свежие
+    for it in result:
+        it["photo_ok"] = photo_allowed(it["link"], cfg)
+    log(f"кандидатов после фильтров: {len(result)}, из них с разрешёнными фото: {sum(i['photo_ok'] for i in result)}")
+    result.sort(key=lambda x: (not x["photo_ok"], x["age_h"]))  # сначала с фото, затем самые свежие
     result = result[:60]
     for i, it in enumerate(result):
         it["id"] = i
@@ -133,6 +160,12 @@ def article_text(item: dict) -> str:
 
         r = _get(item["link"], timeout=25)
         if r:
+            if item.get("photo_ok"):
+                m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', r.text) or re.search(
+                    r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"', r.text
+                )
+                if m:
+                    item["image"] = urljoin(item["link"], html.unescape(m.group(1)))
             txt = trafilatura.extract(r.text, include_comments=False, include_tables=False) or ""
             if len(txt) > 200:
                 return txt[:7000]

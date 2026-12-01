@@ -20,6 +20,8 @@ export type Scene = {
   note?: string;
   image?: string; // path inside public/
   imageCaption?: string;
+  imageFull?: boolean; // фото новости на весь экран (первая сцена)
+  credit?: string; // «Фото: 24.kz»
   left?: {value: string; label: string};
   right?: {value: string; label: string};
   narration: string;
