@@ -22,6 +22,8 @@ export type Scene = {
   imageCaption?: string;
   imageFull?: boolean; // фото новости на весь экран (первая сцена)
   credit?: string; // «Фото: 24.kz»
+  bgPhoto?: string; // фото новости фоном сцены
+  bgPhotoPos?: string; // кадрирование (object-position)
   left?: {value: string; label: string};
   right?: {value: string; label: string};
   narration: string;

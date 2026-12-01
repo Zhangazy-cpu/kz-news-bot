@@ -34,8 +34,19 @@ def fetch_images(scenes: list[dict]) -> None:
             log("картинка не загрузилась:", q, e)
 
 
-def download_photo(url: str) -> str | None:
-    """Скачивает фото новости в public/run/news.jpg (с проверкой, что это картинка нормального размера)."""
+def download_photos(urls: list[str]) -> list[str]:
+    out = []
+    for i, u in enumerate(dict.fromkeys(x for x in urls if x)):
+        got = download_photo(u, f"news{i}")
+        if got:
+            out.append(got)
+        if len(out) >= 5:
+            break
+    return out
+
+
+def download_photo(url: str, name: str = "news") -> str | None:
+    """Скачивает фото новости в public/run/ (с проверкой, что это картинка нормального размера)."""
     if not url:
         return None
     try:
@@ -45,9 +56,9 @@ def download_photo(url: str) -> str | None:
             return None
         RUN_PUBLIC.mkdir(parents=True, exist_ok=True)
         ext = "png" if "png" in r.headers["content-type"] else "webp" if "webp" in r.headers["content-type"] else "jpg"
-        (RUN_PUBLIC / f"news.{ext}").write_bytes(r.content)
+        (RUN_PUBLIC / f"{name}.{ext}").write_bytes(r.content)
         log("фото новости:", url)
-        return f"run/news.{ext}"
+        return f"run/{name}.{ext}"
     except requests.RequestException as e:
         log("фото не скачалось:", e)
         return None

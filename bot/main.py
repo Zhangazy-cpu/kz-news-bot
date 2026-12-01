@@ -16,7 +16,7 @@ from pathlib import Path
 from . import OUT, ROOT, RUN_PUBLIC, SITE, env, load_config, log
 from . import instagram, llm, media, news, prompts, queue, state, tts
 
-FORMAT_VERSION = 2  # при смене формата роликов старые из очереди выбрасываются
+FORMAT_VERSION = 3  # при смене формата роликов старые из очереди выбрасываются
 TYPES = {"hook", "number", "list", "timeline", "flow", "statement", "photo", "compare", "outro"}
 MONTHS = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"]
 
@@ -183,6 +183,7 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
     OUT.mkdir(parents=True)
     SITE.mkdir(parents=True)
 
+    news.cfg_photo = cfg
     cands = news.fetch_candidates(cfg, posted)
     if not cands:
         log("нет новых новостей — пропускаю запуск")
@@ -234,15 +235,19 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
 
     scenes = sanitize(script)
     media.reset_run_dir()
-    photo = media.download_photo(item.get("image", "")) if item.get("photo_ok") else None
-    if photo:
-        scenes[0]["image"] = photo
-        scenes[0]["imageFull"] = True
-        scenes[0]["credit"] = f"Фото: {news._domain(item['link'])}"
-        for sc in scenes[1:-1]:  # фото ещё в одной сцене-карточке, если сценарий её предусмотрел
+    photos = media.download_photos(item.get("images") or [item.get("image", "")]) if item.get("photo_ok") else []
+    if photos:
+        credit = f"Фото: {news._domain(item['link'])}"
+        scenes[0].update(image=photos[0], imageFull=True, credit=credit)
+        # остальные сцены — на фоне фото (по кругу; одно фото показываем с разных ракурсов)
+        rest = photos[1:] or photos
+        for k, sc in enumerate(scenes[1:-1]):
+            sc["bgPhoto"] = rest[k % len(rest)]
+            sc["bgPhotoPos"] = ["30% 50%", "70% 40%", "50% 70%", "50% 30%"][k % 4]
+            sc["credit"] = credit
             if sc["type"] == "photo":
-                sc["image"] = photo
-                break
+                sc["image"] = rest[k % len(rest)]
+        log(f"фото в ролике: {len(photos)}")
     elif need_photo:
         log("фото не скачалось — пропускаю")
         gh_output(has_reel="false")

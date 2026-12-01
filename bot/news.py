@@ -151,6 +151,9 @@ def fetch_candidates(cfg: dict, posted: list[dict]) -> list[dict]:
     return result
 
 
+cfg_photo: dict = {}
+
+
 def article_text(item: dict) -> str:
     """Полный текст статьи (если сайт отдаёт), иначе анонс из RSS."""
     if item.get("google") or not item.get("link"):
@@ -166,6 +169,17 @@ def article_text(item: dict) -> str:
                 )
                 if m:
                     item["image"] = urljoin(item["link"], html.unescape(m.group(1)))
+                # все фото из тела статьи с того же сайта (галерея, иллюстрации)
+                imgs = []
+                for src in re.findall(r'<img[^>]+(?:data-src|src)="([^"]+)"', r.text):
+                    u = urljoin(item["link"], html.unescape(src))
+                    low = u.lower()
+                    if not photo_allowed(u, cfg_photo) or any(b in low for b in ("logo", "icon", "avatar", "banner", "sprite", ".svg", ".gif", "counter", "pixel")):
+                        continue
+                    u = re.sub(r"_(XS|S|M|L)\.jpg", "_XL.jpg", u)  # 24.kz: берём крупную версию
+                    if u not in imgs and u != item.get("image"):
+                        imgs.append(u)
+                item["images"] = ([item["image"]] if item.get("image") else []) + imgs[:6]
             txt = trafilatura.extract(r.text, include_comments=False, include_tables=False) or ""
             if len(txt) > 200:
                 return txt[:7000]
