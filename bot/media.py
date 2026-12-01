@@ -1,5 +1,6 @@
 """Картинки (необязательно, бесплатный Pexels) и рендер видео через Remotion."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -16,7 +17,7 @@ def _openverse(q: str, used: set) -> tuple[str, str] | None:
     """Свободные фото (CC, разрешено коммерческое использование) из Openverse — без ключа."""
     r = requests.get(
         "https://api.openverse.org/v1/images/",
-        params={"q": q, "license_type": "commercial", "aspect_ratio": "tall,square", "size": "large", "page_size": 10, "mature": "false"},
+        params={"q": q, "license_type": "commercial", "page_size": 20, "mature": "false"},
         headers=UA,
         timeout=25,
     )
@@ -128,7 +129,11 @@ def download_photo(url: str, name: str = "news") -> str | None:
     if not url:
         return None
     try:
-        r = requests.get(url, timeout=30, headers=UA if "wiki" in url else {"User-Agent": "Mozilla/5.0"})
+        m = re.match(r"https://upload\.wikimedia\.org/wikipedia/commons/(?:thumb/)?[0-9a-f]/[0-9a-f]{2}/([^/?]+)", url)
+        if m:  # Википедия: берём через FilePath с нужной шириной (меньше нагрузка, нет 429)
+            url = "https://commons.wikimedia.org/wiki/Special:FilePath/" + m.group(1) + "?width=1080"
+        polite = any(h in url for h in ("wiki", "openverse"))
+        r = requests.get(url, timeout=30, headers=UA if polite else {"User-Agent": "Mozilla/5.0"})
         if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image") or len(r.content) < 8000:
             log("фото не подошло:", url, r.status_code, len(r.content))
             return None
