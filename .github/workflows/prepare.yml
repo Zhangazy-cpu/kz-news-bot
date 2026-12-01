@@ -4,7 +4,7 @@ name: Подготовка роликов
 # и собирает ещё один (когда Gemini свободен). Публикация — отдельно, по расписанию.
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "11,41 * * * *"
   workflow_dispatch:
 
 permissions:

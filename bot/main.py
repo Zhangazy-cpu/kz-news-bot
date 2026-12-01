@@ -161,6 +161,15 @@ def due(posted: list[dict], cfg: dict) -> bool:
         except (KeyError, ValueError):
             pass
     today = [t for t in times if t.date() == now.date()]
+    # время публикаций по Астане; бот запускается часто и выкладывает, если очередной слот уже наступил
+    slots = cfg["posting"].get("slots", ["08:45", "13:45", "18:45"])
+    passed = sum(1 for sl in slots if now.strftime("%H:%M") >= sl)
+    if now.strftime("%H:%M") >= cfg["posting"].get("quiet_after", "22:30"):
+        log("поздно — пропущенные посты сегодня уже не догоняем")
+        return False
+    if len(today) >= min(per_day, passed):
+        log(f"сейчас {now:%H:%M}, сегодня постов {len(today)}, наступивших слотов {passed} — пока не время")
+        return False
     if len(today) >= per_day:
         log(f"сегодня уже {len(today)} постов — пропускаю")
         return False
