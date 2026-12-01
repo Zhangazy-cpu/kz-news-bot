@@ -12,13 +12,44 @@ from . import RUN_PUBLIC, VIDEO, env, log
 UA = {"User-Agent": "JanalyqtarBot/1.0 (Instagram news bot; github.com/Zhangazy-cpu/kz-news-bot)"}
 
 
+def _openverse(q: str, used: set) -> tuple[str, str] | None:
+    """Свободные фото (CC, разрешено коммерческое использование) из Openverse — без ключа."""
+    r = requests.get(
+        "https://api.openverse.org/v1/images/",
+        params={"q": q, "license_type": "commercial", "aspect_ratio": "tall,square", "size": "large", "page_size": 10, "mature": "false"},
+        headers=UA,
+        timeout=25,
+    )
+    for it in r.json().get("results", []):
+        if it.get("id") in used or not it.get("url"):
+            continue
+        used.add(it["id"])
+        lic = f"CC {it.get('license', '').upper()} {it.get('license_version', '')}".strip()
+        if it.get("license") in ("cc0", "pdm"):
+            lic = "CC0"
+        who = (it.get("creator") or "").strip()[:30]
+        return it["url"], f"Фото: {who} / {lic}" if who else f"Фото: {lic}"
+    return None
+
+
 def fetch_images(scenes: list[dict]) -> None:
-    """Стоковые фото Pexels (если задан PEXELS_API_KEY) — фоном для сцен без своего фото."""
+    """Фото фоном для сцен без своего фото: Pexels (если есть PEXELS_API_KEY), иначе Openverse (без ключа)."""
     key = env("PEXELS_API_KEY")
     used = set()
     for i, sc in enumerate(scenes):
         q = sc.pop("imageQuery", None)
-        if not (key and q) or sc.get("imageFull") or sc.get("lockPhoto") or sc["type"] == "outro":
+        if not q or sc.get("imageFull") or sc.get("lockPhoto") or sc["type"] == "outro":
+            continue
+        if not key:
+            try:
+                got = _openverse(q, used)
+                path = download_photo(got[0], f"stock{i}") if got else None
+                if path:
+                    sc.update(bgPhoto=path, bgPhotoPos="50% 50%", credit=got[1])
+                    if sc["type"] == "photo":
+                        sc["image"] = path
+            except Exception as e:  # noqa: BLE001
+                log("Openverse:", q, e)
             continue
         try:
             r = requests.get(

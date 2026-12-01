@@ -16,7 +16,7 @@ from pathlib import Path
 from . import OUT, ROOT, RUN_PUBLIC, SITE, env, load_config, log
 from . import instagram, llm, media, news, prompts, queue, state, tts
 
-FORMAT_VERSION = 5  # при смене формата роликов старые из очереди выбрасываются
+FORMAT_VERSION = 6  # при смене формата роликов старые из очереди выбрасываются
 TYPES = {"hook", "number", "list", "timeline", "flow", "statement", "photo", "compare", "outro"}
 MONTHS = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"]
 
