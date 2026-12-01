@@ -9,29 +9,70 @@ import requests
 from . import RUN_PUBLIC, VIDEO, env, log
 
 
+UA = {"User-Agent": "JanalyqtarBot/1.0 (Instagram news bot; github.com/Zhangazy-cpu/kz-news-bot)"}
+
+
 def fetch_images(scenes: list[dict]) -> None:
-    """Если задан PEXELS_API_KEY — подбираем нейтральные стоковые фото по imageQuery. Иначе сцены без фото."""
+    """Стоковые фото Pexels (если задан PEXELS_API_KEY) — фоном для сцен без своего фото."""
     key = env("PEXELS_API_KEY")
+    used = set()
     for i, sc in enumerate(scenes):
         q = sc.pop("imageQuery", None)
-        if sc.get("image") or not (key and q):
+        if not (key and q) or sc.get("imageFull") or sc.get("lockPhoto") or sc["type"] == "outro":
             continue
         try:
             r = requests.get(
                 "https://api.pexels.com/v1/search",
-                params={"query": q, "orientation": "landscape", "per_page": 3},
+                params={"query": q, "orientation": "portrait", "per_page": 5},
                 headers={"Authorization": key},
                 timeout=20,
             )
-            photos = r.json().get("photos", [])
+            photos = [ph for ph in r.json().get("photos", []) if ph["id"] not in used]
             if not photos:
                 continue
-            img = requests.get(photos[0]["src"]["large"], timeout=30).content
-            name = f"img{i}.jpg"
+            used.add(photos[0]["id"])
+            img = requests.get(photos[0]["src"]["large2x"], timeout=30).content
+            name = f"stock{i}.jpg"
             (RUN_PUBLIC / name).write_bytes(img)
-            sc["image"] = f"run/{name}"
+            sc["bgPhoto"] = f"run/{name}"
+            sc["bgPhotoPos"] = "50% 50%"
+            sc["credit"] = "Фото: Pexels"
+            if sc["type"] == "photo":
+                sc["image"] = f"run/{name}"
         except Exception as e:  # noqa: BLE001
-            log("картинка не загрузилась:", q, e)
+            log("стоковое фото не загрузилось:", q, e)
+
+
+def person_photo(name: str) -> str | None:
+    """Портрет известного человека из Wikidata/Wikimedia Commons (свободная лицензия).
+    Берём только если в Wikidata это человек с гражданством Казахстана — чтобы не перепутать тёзок."""
+    if not name:
+        return None
+    try:
+        for lang in ("kk", "ru", "en"):
+            r = requests.get("https://www.wikidata.org/w/api.php", headers=UA, timeout=20, params={
+                "action": "wbsearchentities", "search": name, "language": lang, "uselang": lang, "type": "item", "limit": 3, "format": "json"})
+            ids = [x["id"] for x in r.json().get("search", [])]
+            if not ids:
+                continue
+            ents = requests.get("https://www.wikidata.org/w/api.php", headers=UA, timeout=20, params={
+                "action": "wbgetentities", "ids": "|".join(ids), "props": "claims", "format": "json"}).json().get("entities", {})
+            for qid in ids:
+                cl = ents.get(qid, {}).get("claims", {})
+                val = lambda p: [c["mainsnak"].get("datavalue", {}).get("value") for c in cl.get(p, [])]  # noqa: E731
+                human = any(v and v.get("id") == "Q5" for v in val("P31"))
+                kz = any(v and v.get("id") == "Q232" for v in val("P27"))
+                files = [v for v in val("P18") if isinstance(v, str)]
+                if human and kz and files:
+                    url = "https://commons.wikimedia.org/wiki/Special:FilePath/" + files[0].replace(" ", "_") + "?width=1080"
+                    got = download_photo(url, "person")
+                    if got:
+                        log(f"портрет: {name} → {files[0]}")
+                        return got
+            break
+    except Exception as e:  # noqa: BLE001
+        log("портрет не найден:", name, e)
+    return None
 
 
 def download_photos(urls: list[str]) -> list[str]:
@@ -50,7 +91,7 @@ def download_photo(url: str, name: str = "news") -> str | None:
     if not url:
         return None
     try:
-        r = requests.get(url, timeout=30, headers={"User-Agent": "Mozilla/5.0"})
+        r = requests.get(url, timeout=30, headers=UA if "wiki" in url else {"User-Agent": "Mozilla/5.0"})
         if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image") or len(r.content) < 15000:
             log("фото не подошло:", url, r.status_code, len(r.content))
             return None

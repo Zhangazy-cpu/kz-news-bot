@@ -16,3 +16,7 @@ jobs:
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
         run: python -m bot.main check
+      - name: Проверить поиск портретов
+        run: |
+          mkdir -p video/public/run
+          python -c "from bot import media; print(media.person_photo('Қасым-Жомарт Тоқаев')); print(media.person_photo('Олжас Бектенов')); print(media.person_photo('Иван Иванов'))"

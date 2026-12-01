@@ -16,7 +16,7 @@ from pathlib import Path
 from . import OUT, ROOT, RUN_PUBLIC, SITE, env, load_config, log
 from . import instagram, llm, media, news, prompts, queue, state, tts
 
-FORMAT_VERSION = 4  # при смене формата роликов старые из очереди выбрасываются
+FORMAT_VERSION = 5  # при смене формата роликов старые из очереди выбрасываются
 TYPES = {"hook", "number", "list", "timeline", "flow", "statement", "photo", "compare", "outro"}
 MONTHS = ["қаңтар", "ақпан", "наурыз", "сәуір", "мамыр", "маусым", "шілде", "тамыз", "қыркүйек", "қазан", "қараша", "желтоқсан"]
 
@@ -248,6 +248,9 @@ def cmd_build(check_due=True, extra_posted: list[dict] | None = None) -> dict | 
             if sc["type"] == "photo":
                 sc["image"] = rest[k % len(rest)]
         log(f"фото в ролике: {len(photos)}")
+        portrait = media.person_photo(_txt(script.get("person")))
+        if portrait and len(scenes) > 2:
+            scenes[1].update(bgPhoto=portrait, bgPhotoPos="50% 20%", credit="Фото: Wikimedia Commons", lockPhoto=True)
     elif need_photo:
         log("фото не скачалось — пропускаю")
         gh_output(has_reel="false")
