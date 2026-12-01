@@ -169,14 +169,18 @@ def article_text(item: dict) -> str:
                 )
                 if m:
                     item["image"] = urljoin(item["link"], html.unescape(m.group(1)))
-                # все фото из тела статьи с того же сайта (галерея, иллюстрации)
+                # фото ТОЛЬКО из основного текста статьи (без блоков «другие новости»):
+                # trafilatura выделяет основной контент вместе с его картинками
                 imgs = []
-                for src in re.findall(r'<img[^>]+(?:data-src|src)="([^"]+)"', r.text):
+                try:
+                    xml = trafilatura.extract(r.text, output_format="xml", include_images=True, include_comments=False) or ""
+                except Exception:  # noqa: BLE001
+                    xml = ""
+                for src in re.findall(r'<graphic[^>]+src="([^"]+)"', xml):
                     u = urljoin(item["link"], html.unescape(src))
                     low = u.lower()
-                    if not photo_allowed(u, cfg_photo) or any(b in low for b in ("logo", "icon", "avatar", "banner", "sprite", ".svg", ".gif", "counter", "pixel")):
+                    if not photo_allowed(u, cfg_photo) or any(b in low for b in ("logo", "icon", "avatar", "banner", ".svg", ".gif")):
                         continue
-                    u = re.sub(r"_(XS|S|M|L)\.jpg", "_XL.jpg", u)  # 24.kz: берём крупную версию
                     if u not in imgs and u != item.get("image"):
                         imgs.append(u)
                 item["images"] = ([item["image"]] if item.get("image") else []) + imgs[:6]
