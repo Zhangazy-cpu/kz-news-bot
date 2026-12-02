@@ -11,6 +11,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: news-reel-post
@@ -124,3 +125,15 @@ jobs:
           git add state/posted.json
           git commit -m "posted: $(date -u +%F_%H:%M)" || exit 0
           for i in 1 2 3; do git pull --rebase -q && git push -q && break; sleep 5; done
+
+  # После каждого запуска пополняем очередь роликов (GitHub-расписание ненадёжно,
+  # поэтому подготовку запускает сама публикация)
+  refill:
+    needs: [pick, deploy, publish]
+    if: always() && vars.BOT_PAUSED != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Запустить подготовку роликов
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run prepare.yml -R "$GITHUB_REPOSITORY" --ref main
