@@ -6,6 +6,11 @@ on:
     # а бот сам решает, наступило ли время очередного поста (config.yaml → posting.slots)
     - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Опубликовать прямо сейчас, не дожидаясь времени по расписанию"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,7 +29,7 @@ jobs:
     timeout-minutes: 50
     env:
       GH_TOKEN: ${{ github.token }}
-      FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+      FORCE: ${{ inputs.force && '1' || '0' }}
       HAS_IG_TOKEN: ${{ secrets.IG_ACCESS_TOKEN != '' }}
     outputs:
       has_reel: ${{ steps.pick.outputs.has_reel == 'true' || steps.build.outputs.has_reel == 'true' }}
